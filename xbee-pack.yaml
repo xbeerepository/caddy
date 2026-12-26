@@ -1,0 +1,37 @@
+schema-version: "1.0"
+
+description: |
+  Installs Caddy and the caddy-proxy command, which puts an application
+  listening on this host behind HTTPS with an automatic certificate.
+  Changing xbee.version requires updating both sha256 values as well: they come
+  from the digests of the official release at
+  https://github.com/caddyserver/caddy/releases
+
+var:
+  xbee:
+    version: 2.11.9
+  sha256:
+    amd64: 5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
+    arm64: 5e377cff994fc9362a6fcf695c53f226cfca3a3ef85bd3a3687cf252d6310165
+
+port:
+  - "80"
+  - "443"
+
+provision:
+  - pkg:
+      name: [ca-certificates, libcap2-bin]
+      update: true
+      env: DEBIAN_FRONTEND=noninteractive
+  - url:
+      from: https://github.com/caddyserver/caddy/releases/download/v{{ .xbee.version }}/caddy_{{ .xbee.version }}_linux_{{ .xbee.arch }}.tar.gz
+      sha256: "{{ index .sha256 .xbee.arch }}"
+      todir: /opt/caddy
+  - copy:
+      resource: caddy-proxy
+      topath: /usr/local/bin/caddy-proxy
+  # Lets caddy open ports 80 and 443 without running as root.
+  - shell: |
+      chmod 0755 /usr/local/bin/caddy-proxy /opt/caddy/caddy
+      ln -sf /opt/caddy/caddy /usr/local/bin/caddy
+      setcap cap_net_bind_service=+ep /opt/caddy/caddy

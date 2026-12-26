@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Publishes an application of this host over HTTPS.
+#   caddy-proxy start <domain> <local port>
+#   caddy-proxy stop
+# CADDY_PROXY_USER and CADDY_PROXY_PASSWORD, when set, protect the whole site.
+set -euo pipefail
+
+state=/var/lib/caddy
+pidfile=/tmp/caddy-proxy.pid
+
+fail() { echo "caddy-proxy: $*" >&2; exit 1; }
+
+running() {
+  [[ -f "$pidfile" ]] || return 1
+  pid="$(cat "$pidfile")"
+  [[ "$pid" =~ ^[0-9]+$ && "$(cat "/proc/$pid/comm" 2>/dev/null)" == caddy ]]
+}
+
+stop() {
+  if running; then
+    kill "$pid"
+    for _ in $(seq 1 50); do
+      running || break
+      sleep 0.2
+    done
+    if running; then fail "caddy (pid $pid) did not stop"; fi
+  fi
+  rm -f "$pidfile"
+}
+
+start() {
+  local domain="$1" port="$2" auth=""
+  [[ "$domain" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] || fail "invalid domain: '$domain'"
+  [[ "$port" =~ ^[0-9]{1,5}$ ]] || fail "invalid port: '$port'"
+  [[ -d "$state" && -w "$state" ]] || fail "$state is not writable; declare it as a volume of the application pack"
+
+  if [[ -n "${CADDY_PROXY_USER:-}" || -n "${CADDY_PROXY_PASSWORD:-}" ]]; then
+    [[ "${CADDY_PROXY_USER:-}" =~ ^[A-Za-z0-9._@-]+$ ]] || fail "invalid or missing CADDY_PROXY_USER"
+    [[ -n "${CADDY_PROXY_PASSWORD:-}" ]] || fail "CADDY_PROXY_PASSWORD is empty"
+    local hash
+    hash="$(printf '%s\n' "$CADDY_PROXY_PASSWORD" | caddy hash-password)"
+    auth="basic_auth {
+		$CADDY_PROXY_USER $hash
+	}"
+  fi
+
+  umask 077
+  cat > "$state/Caddyfile.new" <<EOF
+{
+	admin off
+	storage file_system $state/data
+	servers {
+		protocols h1 h2
+	}
+	log {
+		output file $state/caddy.log {
+			roll_size 10MiB
+			roll_keep 3
+		}
+	}
+}
+$domain {
+	$auth
+	reverse_proxy 127.0.0.1:$port
+}
+EOF
+  export XDG_DATA_HOME="$state" XDG_CONFIG_HOME="$state"
+  caddy validate --adapter caddyfile --config "$state/Caddyfile.new" >/dev/null 2>"$state/validate.log" ||
+    { cat "$state/validate.log" >&2; fail "invalid configuration"; }
+  # Only now interrupt a running site.
+  stop
+  mv "$state/Caddyfile.new" "$state/Caddyfile"
+  env -u CADDY_PROXY_USER -u CADDY_PROXY_PASSWORD caddy start --adapter caddyfile --config "$state/Caddyfile" --pidfile "$pidfile" >/dev/null 2>"$state/start.log" ||
+    { cat "$state/start.log" >&2; fail "caddy did not start"; }
+  echo "https://$domain -> 127.0.0.1:$port"
+}
+
+case "${1:-}" in
+  start) [[ $# -eq 3 ]] || fail "usage: caddy-proxy start <domain> <local port>"; start "$2" "$3" ;;
+  stop) stop ;;
+  *) fail "usage: caddy-proxy start <domain> <local port> | stop" ;;
+esac

@@ -1,0 +1,6 @@
+schema-version: "1.0"
+# Essai local : https://localhost:8443, avec un certificat local.
+host:
+  web:
+    pack: ./notes
+    port: ["8443:443"]

@@ -1,0 +1,36 @@
+schema-version: "1.0"
+description: Application de notes, publiée en HTTPS et protégée par un mot de passe.
+require: ubuntu:24.04
+dependency: ../../..
+in:
+  domain: localhost
+  user: notes
+  password: !Secret
+volume:
+  - /var/lib/notes
+  - /var/lib/caddy
+provision:
+  - pkg:
+      name: python3
+      env: DEBIAN_FRONTEND=noninteractive
+  - copy:
+      resource: app.py
+      topath: /opt/notes/app.py
+up:
+  secret-env:
+    CADDY_PROXY_PASSWORD: "{{ .password }}"
+  env:
+    - CADDY_PROXY_USER={{ .user }}
+  cmd:
+    - |
+      if ! { [ -f /tmp/notes.pid ] && kill -0 "$(cat /tmp/notes.pid)" 2>/dev/null; }; then
+        env -u CADDY_PROXY_PASSWORD nohup python3 /opt/notes/app.py >/tmp/notes.log 2>&1 &
+        echo $! >/tmp/notes.pid
+      fi
+      caddy-proxy start {{ .domain }} 8080
+down: |
+  caddy-proxy stop
+  if [ -f /tmp/notes.pid ]; then
+    kill "$(cat /tmp/notes.pid)" 2>/dev/null || true
+    rm -f /tmp/notes.pid
+  fi
