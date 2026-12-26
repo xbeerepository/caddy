@@ -28,6 +28,13 @@ up:
         echo $! >/tmp/notes.pid
       fi
       caddy-proxy start {{ .domain }} 8080
+# After a restart of the machine: no secret is available, Caddy reuses its configuration.
+boot: |
+  if ! { [ -f /tmp/notes.pid ] && kill -0 "$(cat /tmp/notes.pid)" 2>/dev/null; }; then
+    nohup python3 /opt/notes/app.py >/tmp/notes.log 2>&1 &
+    echo $! >/tmp/notes.pid
+  fi
+  caddy-proxy resume
 down: |
   caddy-proxy stop
   if [ -f /tmp/notes.pid ]; then

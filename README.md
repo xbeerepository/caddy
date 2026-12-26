@@ -18,6 +18,7 @@ volume:
 up: |
   # démarrer ici l'application sur 127.0.0.1:8080
   caddy-proxy start {{ .domain }} 8080
+boot: caddy-proxy resume
 down: caddy-proxy stop
 ```
 
@@ -26,6 +27,9 @@ down: caddy-proxy stop
   garder après `xbee delete` ; Let's Encrypt limite le nombre de certificats.
 - L'application doit écouter sur `127.0.0.1` et ne pas déclarer son `port`. Avec
   `expose-ports: true`, seuls les ports 80 et 443 de ce pack sont alors ouverts.
+- `boot` est utilisé à la place de `up` quand la machine redémarre seule (XBee 0.1.12
+  ou plus récent). `caddy-proxy resume` reprend la configuration enregistrée, sans
+  avoir besoin du mot de passe. Ajoutez-y aussi le lancement de votre application.
 - Les ports 80 et 443 doivent être ouverts à tous et le domaine doit désigner la
   machine. Utilisez une adresse fixe (`externalIp: reserved` sur Scaleway).
 - `localhost` donne un certificat local, pour les essais avec Docker.
@@ -43,7 +47,6 @@ données et un mot de passe.
 
 - Ubuntu et Debian seulement.
 - Un domaine par machine, HTTP/1.1 et HTTP/2.
-- Caddy est relancé par `xbee up`, pas par un redémarrage de la machine fait en
-  dehors de XBee.
+- Avec Docker, `boot` n'est pas utilisé : Caddy est relancé par `xbee up`.
 - Pour changer de version, modifier `xbee.version` et les deux empreintes `sha256`.
 - L'archive arm64 n'a pas été testée.

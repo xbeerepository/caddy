@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 def connect():
     db = sqlite3.connect("/var/lib/notes/notes.db")
+    # Keeps the last note even if the machine loses power right after the answer.
+    db.execute("PRAGMA synchronous = EXTRA")
     db.execute("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY, text TEXT)")
     return db
 

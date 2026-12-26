@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Publishes an application of this host over HTTPS.
 #   caddy-proxy start <domain> <local port>
+#   caddy-proxy resume    same site as the last start, after a restart of the machine
 #   caddy-proxy stop
 # CADDY_PROXY_USER and CADDY_PROXY_PASSWORD, when set, protect the whole site.
 set -euo pipefail
@@ -64,19 +65,33 @@ $domain {
 	reverse_proxy 127.0.0.1:$port
 }
 EOF
-  export XDG_DATA_HOME="$state" XDG_CONFIG_HOME="$state"
   caddy validate --adapter caddyfile --config "$state/Caddyfile.new" >/dev/null 2>"$state/validate.log" ||
     { cat "$state/validate.log" >&2; fail "invalid configuration"; }
   # Only now interrupt a running site.
   stop
   mv "$state/Caddyfile.new" "$state/Caddyfile"
-  env -u CADDY_PROXY_USER -u CADDY_PROXY_PASSWORD caddy start --adapter caddyfile --config "$state/Caddyfile" --pidfile "$pidfile" >/dev/null 2>"$state/start.log" ||
-    { cat "$state/start.log" >&2; fail "caddy did not start"; }
+  launch
   echo "https://$domain -> 127.0.0.1:$port"
 }
 
+launch() {
+  env -u CADDY_PROXY_USER -u CADDY_PROXY_PASSWORD caddy start --adapter caddyfile --config "$state/Caddyfile" --pidfile "$pidfile" >/dev/null 2>"$state/start.log" ||
+    { cat "$state/start.log" >&2; fail "caddy did not start"; }
+}
+
+# The saved configuration holds the password hash, so no secret is needed.
+resume() {
+  [[ -f "$state/Caddyfile" ]] || fail "nothing to resume; run caddy-proxy start first"
+  if running; then return; fi
+  umask 077
+  rm -f "$pidfile"
+  launch
+}
+
+export XDG_DATA_HOME="$state" XDG_CONFIG_HOME="$state"
 case "${1:-}" in
   start) [[ $# -eq 3 ]] || fail "usage: caddy-proxy start <domain> <local port>"; start "$2" "$3" ;;
+  resume) resume ;;
   stop) stop ;;
-  *) fail "usage: caddy-proxy start <domain> <local port> | stop" ;;
+  *) fail "usage: caddy-proxy start <domain> <local port> | resume | stop" ;;
 esac
