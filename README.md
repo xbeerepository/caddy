@@ -19,6 +19,7 @@ up: |
   # démarrer ici l'application sur 127.0.0.1:8080
   caddy-proxy start {{ .domain }} 8080
 boot: caddy-proxy resume
+health: caddy-proxy check
 down: caddy-proxy stop
 ```
 
@@ -30,6 +31,9 @@ down: caddy-proxy stop
 - `boot` est utilisé à la place de `up` quand la machine redémarre seule (XBee 0.1.12
   ou plus récent). `caddy-proxy resume` reprend la configuration enregistrée, sans
   avoir besoin du mot de passe. Ajoutez-y aussi le lancement de votre application.
+- `health` permet à la machine de relancer une application en panne (XBee 0.1.15 ou plus
+  récent ; retirez cette ligne avec une version antérieure). `caddy-proxy check` ne
+  vérifie que Caddy : ajoutez-y une vérification de votre application.
 - Les ports 80 et 443 doivent être ouverts à tous et le domaine doit désigner la
   machine. Utilisez une adresse fixe (`externalIp: reserved` sur Scaleway).
 - `localhost` donne un certificat local, pour les essais avec Docker.
@@ -41,12 +45,12 @@ définis au lancement de `caddy-proxy start`. Passez le mot de passe par `secret
 Seule son empreinte est enregistrée.
 
 [`examples/notes`](examples/notes) contient une application complète, avec ses
-données et un mot de passe.
+données et un mot de passe. Il nécessite XBee 0.1.15 ou plus récent.
 
 ## Limites
 
 - Ubuntu et Debian seulement.
 - Un domaine par machine, HTTP/1.1 et HTTP/2.
-- Avec Docker, `boot` n'est pas utilisé : Caddy est relancé par `xbee up`.
+- Avec Docker, `boot` et `health` ne sont pas utilisés : Caddy est relancé par `xbee up`.
 - Pour changer de version, modifier `xbee.version` et les deux empreintes `sha256`.
 - L'archive arm64 n'a pas été testée.

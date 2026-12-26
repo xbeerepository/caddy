@@ -2,6 +2,7 @@
 # Publishes an application of this host over HTTPS.
 #   caddy-proxy start <domain> <local port>
 #   caddy-proxy resume    same site as the last start, after a restart of the machine
+#   caddy-proxy check     fails when Caddy does not answer
 #   caddy-proxy stop
 # CADDY_PROXY_USER and CADDY_PROXY_PASSWORD, when set, protect the whole site.
 set -euo pipefail
@@ -24,7 +25,11 @@ stop() {
       running || break
       sleep 0.2
     done
-    if running; then fail "caddy (pid $pid) did not stop"; fi
+    if running; then # blocked
+      kill -KILL "$pid"
+      sleep 1
+      if running; then fail "caddy (pid $pid) did not stop"; fi
+    fi
   fi
   rm -f "$pidfile"
 }
@@ -88,10 +93,22 @@ resume() {
   launch
 }
 
+# Port 80 only redirects to HTTPS: the answer does not depend on the
+# application, on the password or on the certificate.
+check() {
+  local answer=""
+  running || fail "caddy is not running"
+  exec 3<>/dev/tcp/127.0.0.1/80 || fail "port 80 is closed"
+  printf 'GET / HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+  IFS= read -r -t 5 answer <&3 || true
+  [[ "$answer" == HTTP/* ]] || fail "caddy does not answer"
+}
+
 export XDG_DATA_HOME="$state" XDG_CONFIG_HOME="$state"
 case "${1:-}" in
   start) [[ $# -eq 3 ]] || fail "usage: caddy-proxy start <domain> <local port>"; start "$2" "$3" ;;
   resume) resume ;;
+  check) check ;;
   stop) stop ;;
-  *) fail "usage: caddy-proxy start <domain> <local port> | resume | stop" ;;
+  *) fail "usage: caddy-proxy start <domain> <local port> | resume | check | stop" ;;
 esac
